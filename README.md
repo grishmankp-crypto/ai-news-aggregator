@@ -1,304 +1,189 @@
-# 🤖 AI News Aggregator SaaS — Multi-Agent GenAI Platform
+# AI Radar -- Multi-Agent AI News Aggregator
 
-An intelligent, multi-user AI news aggregation SaaS platform that scrapes, summarizes, curates, and delivers personalized daily AI newsletters — powered by a **multi-agent GenAI architecture** using open-source LLMs via **Groq**, a **Next.js registration portal** deployed on **Vercel**, a **Neon Cloud PostgreSQL** database, and **Resend** transactional email delivery — all built on a **100% free-tier stack ($0/month)**. Engineered for **1000+ subscriber scalability** with batch email delivery, shared digest curation, and **Hacker News AI** as a fourth content source.
+AI Radar is an automated, multi-user AI news aggregation platform. Every day at 9:00 PM IST, a scheduled pipeline collects recent AI content from OpenAI, Anthropic, YouTube, and Hacker News, summarizes and ranks articles using open-source LLMs on Groq, and sends personalized email briefings to subscribers. A Next.js web dashboard displays the latest curated digests and lets new readers subscribe with their topic preferences.
 
-> Built by **Grishmank Parate** | Dual Degree CSE @ IIITDM Kancheepuram
-
----
-
-## ✨ Key Features
-
-- **🌐 Multi-User SaaS Platform** — Users subscribe via a web portal, choose their AI interest topics, and receive personalized daily newsletters
-- **🧠 Multi-Agent AI Pipeline** — Three specialized AI agents (Digest, Curator, Email) collaborate to process raw news into personalized newsletters
-- **📈 1000+ User Scalability** — Shared global digest ranking (O(1) LLM calls), batch user processing, and Resend batch email API (100 emails/request)
-- **⚡ 100% Free & Open-Source Stack** — Zero paid API dependencies: Groq (LLM), Neon (Postgres), Resend (Email), Vercel (Frontend), GitHub Actions (Cron)
-- **🎨 Next.js Registration Portal** — Clean, responsive web interface for user onboarding with topic selection and instant database sync
-- **📊 Personalized Content Curation** — AI ranks articles based on each user's profile, interests, and expertise level
-- **📬 Resend Transactional Email Delivery** — High-deliverability HTML emails with batch API support, automatic Gmail SMTP fallback, and unsubscribe handling
-- **📡 Multi-Source Scraping** — Aggregates content from YouTube AI channels, OpenAI Blog, Anthropic Research, and **Hacker News AI stories**
-- **⏰ Automated Daily Execution** — GitHub Actions cron job runs the multi-agent pipeline daily at 03:00 UTC (8:30 AM IST)
+Built by Grishmank Parate (Dual Degree CSE, IIITDM Kancheepuram).
 
 ---
 
-## 🏗️ System Architecture
+## Key Features
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    REGISTRATION & WEB LAYER                 │
-│                                                             │
-│   ┌─────────────────────────────────────────────────────┐   │
-│   │            Next.js Frontend (Vercel)                │   │
-│   │  • Landing Page with AI topic selection             │   │
-│   │  • Serverless API (/api/subscribe, /api/unsubscribe)│   │
-│   └──────────────────────────┬──────────────────────────┘   │
-└──────────────────────────────┼──────────────────────────────┘
-                               │ writes user data
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    CLOUD DATABASE LAYER                     │
-│                                                             │
-│   ┌─────────────────────────────────────────────────────┐   │
-│   │           Neon Cloud PostgreSQL (Serverless)        │   │
-│   │  • users (id, email, name, interests, is_active)    │   │
-│   │  • youtube_videos, openai_articles, anthropic_articles│  │
-│   │  • digests (id, title, summary, created_at)         │   │
-│   │  • email_logs (id, user_id, subject, status)        │   │
-│   └──────────────────────────┬──────────────────────────┘   │
-└──────────────────────────────┼──────────────────────────────┘
-                               │ reads & writes
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│              MULTI-AGENT AI PROCESSING LAYER                 │
-│              (GitHub Actions / Local Python)                │
-│                                                             │
-│   [1] GLOBAL INGESTION (Runs once daily)                    │
-│       Scrape YouTube, OpenAI, Anthropic, Hacker News → DB  │
-│                                                             │
-│   [2] GLOBAL DIGEST AGENT (Runs once daily)                 │
-│       Summarize raw articles into digests via Groq LLM      │
-│                                                             │
-│   [3] GLOBAL RANKING (Runs once, shared across all users)   │
-│       Curator Agent ranks digests via single LLM call       │
-│                                                             │
-│   [4] PER-USER DELIVERY LOOP (handles 1000+ users)          │
-│       For each active user (batched, 50 users/batch):       │
-│       ├── 📊 Interest Filter: Re-ranks articles per user    │
-│       ├── ✉️ Email Agent: Writes personalized intro & HTML   │
-│       └── 📬 Resend Batch API: Sends 100 emails/request     │
-└─────────────────────────────────────────────────────────────┘
+- **Multi-Source Ingestion**: Collects recent posts and videos over a 72-hour rolling window from OpenAI RSS, Anthropic research/engineering feeds, YouTube AI channels (with transcripts), and Hacker News (Algolia Search API).
+- **Three-Agent LLM Pipeline**:
+  1. **Digest Agent** (`app/agent/digest_agent.py`): Summarizes raw transcripts and articles into structured Pydantic outputs.
+  2. **Curator Agent** (`app/agent/curator_agent.py`): Performs one shared global ranking across the candidate pool (`O(1)` LLM calls), followed by lightweight per-subscriber topic filtering so token usage stays low as subscriber count grows.
+  3. **Email Agent** (`app/agent/email_agent.py`): Writes a short personalized introduction and renders a responsive HTML newsletter.
+- **Live Briefing Dashboard (`frontend/`)**: Next.js 14 application backed by Neon PostgreSQL showing indexed digests, source filters, pipeline status, and a subscription form with one-click unsubscribe support.
+- **Zero-Cost Cloud Stack**: Runs on Groq free-tier inference (`openai/gpt-oss-20b` with automatic model fallback), Neon Serverless PostgreSQL, Gmail SMTP / Resend delivery, Vercel, and GitHub Actions.
+
+---
+
+## System Architecture
+
+```text
++-------------------------------------------------------------------+
+|                        Web Layer (Vercel)                         |
+|  Next.js Dashboard (frontend/)                                    |
+|   - GET  /api/overview     -> live digests, source counts, stats  |
+|   - POST /api/subscribe    -> register / reactivate subscribers   |
+|   - GET  /api/unsubscribe  -> one-click unsubscribe               |
++---------------------------------+---------------------------------+
+                                  |
+                                  v
++-------------------------------------------------------------------+
+|                  Neon Serverless PostgreSQL                       |
+|  Tables: users, digests, email_logs,                              |
+|          youtube_videos, openai_articles,                         |
+|          anthropic_articles, hackernews_stories                   |
++---------------------------------+---------------------------------+
+                                  |
+                                  v
++-------------------------------------------------------------------+
+|             Daily Pipeline (GitHub Actions - 21:00 IST)           |
+|  1. Scrapers      -> fetch new items from 4 sources into DB       |
+|  2. Pre-process   -> extract YouTube transcripts & article text   |
+|  3. Digest Agent  -> generate structured summaries via Groq LLM   |
+|  4. Curator Agent -> rank candidate digests once globally         |
+|  5. Email Service -> personalize, send via Gmail SMTP / Resend,   |
+|                      and record delivery status in email_logs     |
++-------------------------------------------------------------------+
 ```
 
 ---
 
-## 🆓 Free-Tier Stack ($0/Month)
+## Tech Stack
 
-| Component | Service | Free Tier Allocation | Why |
-|-----------|---------|---------------------|-----|
-| **LLM Inference** | [Groq](https://console.groq.com) | Free-tier open-source models | Ultra-fast LPU inference (`groq/compound-mini`). Built-in retry logic handles rate limits automatically. |
-| **Cloud Database** | [Neon](https://neon.tech) | 0.5 GB storage, serverless Postgres | Zero-maintenance cloud PostgreSQL accessible from both Vercel serverless functions and Python pipeline. |
-| **Transactional Email** | [Resend](https://resend.com) | 3,000 emails/month (100/day) | Modern transactional email API with high deliverability. Automatic fallback to Gmail SMTP. |
-| **Frontend Hosting** | [Vercel](https://vercel.com) | 100 GB bandwidth, serverless | Hosts Next.js landing page and subscription API routes. |
-| **Automation** | [GitHub Actions](https://github.com) | 2,000 runner minutes/month | Executes the daily multi-agent scraping and email delivery pipeline on a cron schedule. |
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | Next.js 14 (App Router), TypeScript, Tailwind CSS |
+| **LLM Inference** | Groq API (`openai/gpt-oss-20b` with fallback to `qwen/qwen3.8-27b` and `openai/gpt-oss-120b`), Pydantic |
+| **Backend & ORM** | Python 3.12, SQLAlchemy, `feedparser`, `youtube-transcript-api`, `beautifulsoup4` |
+| **Database** | Neon Serverless PostgreSQL (production) / SQLite (local fallback) |
+| **Email Delivery** | Gmail SMTP (`smtplib` with port 465 SSL and port 587 STARTTLS fallback) / Resend API |
+| **Automation & Hosting** | GitHub Actions (`cron: '30 15 * * *'`), Vercel |
 
 ---
 
-## 📂 Project Structure
+## Repository Structure
 
-```
+```text
 ai-news-aggregator/
-│
 ├── .github/workflows/
-│   └── daily_digest.yml          # GitHub Actions: automated daily multi-user pipeline
-│
+│   └── daily_digest.yml          # Daily cron job (15:30 UTC / 9:00 PM IST)
 ├── app/
 │   ├── agent/
-│   │   ├── llm_client.py         # Multi-provider LLM client with retry logic (Groq/Gemini/OpenAI/Ollama)
-│   │   ├── digest_agent.py       # Agent 1: Article summarization
-│   │   ├── curator_agent.py      # Agent 2: Profile-based ranking & scoring
-│   │   └── email_agent.py        # Agent 3: Personalized email generator
-│   │
+│   │   ├── llm_client.py         # Groq/Gemini/OpenAI/Ollama client with retries and model fallback
+│   │   ├── digest_agent.py       # Summarizes raw content into structured digests
+│   │   ├── curator_agent.py      # Ranks digests against profile interests with fallback
+│   │   └── email_agent.py        # Generates newsletter intro and markdown output
 │   ├── database/
-│   │   ├── connection.py         # Neon PostgreSQL / SQLite connection pool
-│   │   ├── create_tables.py      # Database table initialization script
-│   │   ├── models.py             # SQLAlchemy models (User, EmailLog, Digest, Articles)
-│   │   └── repository.py         # Data access layer (User CRUD, Content queries, Email logging)
-│   │
+│   │   ├── connection.py         # PostgreSQL connection pool and SQLite fallback
+│   │   ├── create_tables.py      # Creates database schema
+│   │   ├── models.py             # SQLAlchemy models
+│   │   └── repository.py         # Database queries and logging
 │   ├── profiles/
-│   │   └── user_profile.py       # Fallback single-user profile configuration
-│   │
+│   │   └── user_profile.py       # Default profile for single-user local mode
 │   ├── scrapers/
-│   │   ├── youtube.py            # YouTube AI channel scraper with transcript extractor
-│   │   ├── openai.py             # OpenAI Blog RSS scraper
-│   │   ├── anthropic.py          # Anthropic Research scraper with Markdown extractor
-│   │   └── hackernews.py         # Hacker News AI story scraper (Algolia Search API)
-│   │
+│   │   ├── openai.py             # OpenAI blog RSS scraper
+│   │   ├── anthropic.py          # Anthropic news/research/engineering scraper
+│   │   ├── youtube.py            # YouTube channel RSS + transcript scraper
+│   │   └── hackernews.py         # Hacker News AI story scraper (Algolia API)
 │   ├── services/
-│   │   ├── email_service.py      # Resend API + Gmail SMTP sender + dynamic HTML templates
-│   │   ├── process_digest.py     # Batch digest generation orchestrator
-│   │   ├── process_email.py      # Multi-user personalized email dispatch orchestrator
-│   │   ├── process_markdown.py   # HTML to Markdown converter
-│   │   └── process_transcripts.py# YouTube transcript cleaner
-│   │
-│   ├── config.py                 # Scraper channel configuration
-│   ├── daily_runner.py           # 5-step end-to-end pipeline orchestrator
-│   └── runner.py                 # Standalone scraper runner
-│
-├── frontend/                     # Next.js Web Application (Deploy to Vercel)
+│   │   ├── email_service.py      # Resend + Gmail SMTP sender and HTML template builder
+│   │   ├── process_anthropic.py  # Converts Anthropic posts to markdown
+│   │   ├── process_youtube.py    # Fetches missing video transcripts
+│   │   ├── process_digest.py     # Batch digest creation orchestrator
+│   │   ├── process_curator.py    # Standalone curation runner
+│   │   └── process_email.py      # Multi-user ranking, filtering, and dispatch
+│   ├── config.py                 # Configured YouTube channel IDs
+│   ├── daily_runner.py           # 5-step pipeline orchestrator
+│   ├── example.env               # Environment variable template
+│   └── runner.py                 # Runs all four scrapers
+├── docker/
+│   └── docker-compose.yml        # Optional local PostgreSQL container
+├── frontend/                     # Next.js web portal and API routes
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── subscribe/        # POST: Inserts new subscribers into Neon DB
-│   │   │   └── unsubscribe/      # GET: One-click unsubscribe handler
-│   │   ├── globals.css           # Tailwind CSS styling
-│   │   ├── layout.tsx            # App shell layout
-│   │   └── page.tsx              # Landing page with topic selector
-│   ├── package.json              # Frontend dependencies
-│   ├── tailwind.config.ts        # Tailwind configuration
-│   └── tsconfig.json             # TypeScript configuration
-│
+│   │   │   ├── overview/route.ts # Public feed and pipeline telemetry endpoint
+│   │   │   ├── subscribe/route.ts# Subscriber registration and reactivation
+│   │   │   └── unsubscribe/route.ts # One-click unsubscribe handler
+│   │   ├── globals.css
+│   │   ├── layout.tsx
+│   │   └── page.tsx              # Briefing dashboard and subscription UI
+│   ├── lib/db.ts                 # Shared Neon PostgreSQL pool
+│   └── package.json
+├── scripts/
+│   ├── list_groq_models.py       # Lists models available on the configured Groq key
+│   └── test_groq_models.py       # Verifies Groq model completions
 ├── main.py                       # Pipeline entry point
-├── pyproject.toml                # Python project configuration (v2.1.0)
-├── .env.example                  # Environment variable template
-└── .gitignore                    # Protects secrets (.env, output/)
+└── pyproject.toml                # Python project metadata and dependencies
 ```
 
 ---
 
-## 🚀 Getting Started (Step-by-Step Execution Guide)
+## Local Setup
 
-### Prerequisites
-- **Python 3.10+** installed
-- **Node.js 18+** (for frontend development)
-- Free accounts on:
-  - [Groq Console](https://console.groq.com/keys) (LLM API key)
-  - [Neon](https://neon.tech) (PostgreSQL connection string)
-  - [Resend](https://resend.com) (Email API key)
-  - [Vercel](https://vercel.com) (Frontend deployment)
+### 1. Prerequisites
+- Python 3.12+
+- Node.js 18+
+- A Groq API key (`https://console.groq.com`)
+- A Neon PostgreSQL connection string (`https://neon.tech`) or local SQLite
+- A Gmail App Password (`https://myaccount.google.com/apppasswords`) or Resend API key
 
----
+### 2. Configure Environment Variables
+Copy `app/example.env` to `.env` in the project root:
 
-### Step 1: Clone the Repository
-```bash
-git clone https://github.com/grishmankp-crypto/ai-news-aggregator.git
-cd ai-news-aggregator
-```
-
-### Step 2: Configure Environment Variables
-Create a `.env` file in the project root:
 ```env
-# LLM Provider (Groq Free Tier)
-GROQ_API_KEY=gsk_your_groq_api_key
-GROQ_MODEL=groq/compound-mini
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-20b
 
-# Transactional Email (Resend Free Tier)
-RESEND_API_KEY=re_your_resend_key
-
-# Email Fallback (Gmail SMTP)
 MY_EMAIL=your_email@gmail.com
-APP_PASSWORD=your_gmail_app_password
+APP_PASSWORD=your_16_char_gmail_app_password
 
-# Database (Neon Cloud PostgreSQL)
 DATABASE_URL=postgresql://user:password@ep-something.neon.tech/neondb?sslmode=require
 USE_POSTGRES=true
 ```
 
-### Step 3: Install Python Dependencies
-```bash
-pip install openai pydantic python-dotenv feedparser beautifulsoup4 markdown markdownify sqlalchemy youtube-transcript-api psycopg2-binary requests resend
-```
+### 3. Run the Python Pipeline
 
-### Step 4: Initialize Cloud Database Tables
 ```bash
+pip install openai pydantic python-dotenv feedparser beautifulsoup4 markdown markdownify sqlalchemy youtube-transcript-api psycopg2-binary requests
 python app/database/create_tables.py
-```
-**Expected output:**
-```
-Tables created successfully
-```
-
-### Step 5: Run the Full AI Pipeline
-```bash
 python main.py
 ```
 
-**Pipeline execution flow:**
-```
-============================================================
-Starting Daily AI News Aggregator Pipeline
-============================================================
+### 4. Run the Next.js Dashboard
 
-[1/5] Scraping articles from sources...
-✓ Scraped YouTube videos, OpenAI articles, Anthropic articles, Hacker News AI stories
-
-[2/5] Processing Anthropic markdown...
-✓ Converts raw HTML blog posts into clean Markdown
-
-[3/5] Processing YouTube transcripts...
-✓ Fetches and cleans video transcripts
-
-[4/5] Creating digests for articles...
-✓ Agent 1 (Digest Agent) summarizes each article using Groq LLM
-
-[5/5] Generating and sending email digests...
-✓ Generates ONE global ranking (shared across all users)
-✓ Fetches all active subscribers from Neon PostgreSQL
-✓ For each user batch (50 users/batch):
-    • Interest Filter: Re-ranks articles per user preferences
-    • Email Agent: Writes personalized introduction
-    • Resend Batch API: Delivers branded HTML emails (100/request)
-✓ Emails delivered: N sent, 0 failed
-
-============================================================
-Pipeline Summary
-============================================================
-Duration: ~30 seconds (scales to 1000+ users)
-Email: Sent ✓
-============================================================
-```
-
----
-
-## 🌐 Deploying the Next.js Frontend to Vercel
-
-The `frontend/` directory contains a complete Next.js app ready for Vercel deployment:
-
-### 1. Local Testing
 ```bash
 cd frontend
 npm install
+# Create frontend/.env.local with DATABASE_URL=...
 npm run dev
 ```
-Open `http://localhost:3000` to view the registration portal.
 
-### 2. Deploy to Vercel
-1. Push your repository to GitHub.
-2. Go to [vercel.com/new](https://vercel.com/new) and import your repository.
-3. Set **Root Directory** to `frontend`.
-4. In **Environment Variables**, add:
-   - `DATABASE_URL` = your Neon PostgreSQL connection string
-5. Click **Deploy**!
-
-Your registration portal is now live with a public URL (e.g., `https://ai-radar.vercel.app`). Anyone can visit the site, enter their email, select their AI interests, and get added to the daily newsletter database!
+Open `http://localhost:3000` to view the live briefing dashboard and subscribe.
 
 ---
 
-## ⚙️ Automated Daily Delivery (GitHub Actions)
+## Deployment
 
-The repository includes a GitHub Actions workflow that executes the entire pipeline daily.
+### Vercel (Frontend)
+1. Import this repository in Vercel and set the **Root Directory** to `frontend`.
+2. Add `DATABASE_URL` to Vercel Environment Variables (matching your Neon connection string).
+3. Deploy.
 
-### Setup Repository Secrets:
-Go to **GitHub Repo → Settings → Secrets and variables → Actions** and add:
-- `GROQ_API_KEY` — Your Groq API key
-- `DATABASE_URL` — Your Neon PostgreSQL connection string
-- `RESEND_API_KEY` — Your Resend API key
-- `RESEND_FROM_EMAIL` — Your verified Resend sender email (e.g., `newsletter@yourdomain.com`)
-- `MY_EMAIL` — Your Gmail address (for fallback)
-- `APP_PASSWORD` — Your Gmail App Password (for fallback)
+### GitHub Actions (Daily Automation)
+Set the following repository secrets under **Settings -> Secrets and variables -> Actions**:
+- `DATABASE_URL`
+- `GROQ_API_KEY`
+- `MY_EMAIL`
+- `APP_PASSWORD`
+- Optional: `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (if using a verified custom domain on Resend)
 
-The workflow runs daily at **03:00 UTC (8:30 AM IST)** and can also be triggered manually via the **Run workflow** button in the Actions tab.
-
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| **Frontend** | Next.js 14 (App Router), TypeScript, Tailwind CSS |
-| **Frontend Hosting** | Vercel (Serverless Functions) |
-| **AI / Multi-Agent** | Groq API (OpenAI-compatible), Pydantic structured output |
-| **Backend / Pipeline** | Python 3.12+, SQLAlchemy ORM |
-| **Database** | Neon Cloud PostgreSQL (serverless) / SQLite (dev) |
-| **Email Delivery** | Resend API (primary) + Python `smtplib` (Gmail fallback) |
-| **Scraping** | `feedparser`, `BeautifulSoup4`, `youtube-transcript-api`, Hacker News Algolia API |
-| **CI/CD & Cron** | GitHub Actions |
+The workflow in `.github/workflows/daily_digest.yml` runs daily at **15:30 UTC (9:00 PM IST)** and can also be triggered manually via **Actions -> Daily AI News Aggregator & Emailer -> Run workflow**.
 
 ---
 
-## 📄 License
+## License
 
-This project is open-source and available under the [MIT License](LICENSE).
-
----
-
-<p align="center">
-  <strong>Built with 🧠 Multi-Agent AI &nbsp;•&nbsp; Powered by Groq Open-Source LLMs &nbsp;•&nbsp; Hosted on Vercel & Neon &nbsp;•&nbsp; $0/Month</strong>
-</p>
+MIT

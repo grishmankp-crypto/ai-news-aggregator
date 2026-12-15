@@ -2,8 +2,8 @@ name: Daily AI News Aggregator & Emailer
 
 on:
   schedule:
-    # Runs every day at 03:00 UTC (8:30 AM IST)
-    - cron: '0 3 * * *'
+    # Runs every day at 15:30 UTC (9:00 PM IST)
+    - cron: '30 15 * * *'
   workflow_dispatch: # Allows manual trigger from GitHub UI
 
 jobs:

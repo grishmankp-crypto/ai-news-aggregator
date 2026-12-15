@@ -172,7 +172,7 @@ export default function Home() {
           type: "success",
           message:
             data.message ||
-            "Subscribed. Your first personalized digest arrives at 08:30 IST.",
+            "Subscribed. Your first personalized digest arrives at 9:00 PM IST.",
         });
         setName("");
         setEmail("");
@@ -225,7 +225,7 @@ export default function Home() {
             </span>
             <span className="hidden sm:inline text-zinc-300">|</span>
             <span className="font-mono text-zinc-500">
-              Cron: 08:30 IST daily
+              Cron: 21:00 IST daily
             </span>
             <a
               href="#subscribe"
@@ -554,7 +554,7 @@ export default function Home() {
                   Subscribe to the Daily Edition
                 </h2>
                 <p className="mt-1 text-xs text-zinc-600">
-                  Delivered daily at 08:30 IST. Tailored to the topics you
+                  Delivered daily at 9:00 PM IST. Tailored to the topics you
                   choose below.
                 </p>
               </div>
@@ -584,7 +584,7 @@ export default function Home() {
                     id="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Grishmank Parate"
+                    placeholder="Mikey Parate"
                     className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900 transition"
                     required
                   />

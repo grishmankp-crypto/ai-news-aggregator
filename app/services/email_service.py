@@ -337,7 +337,14 @@ def digest_to_html(digest_response, user_name: str = "Grishmank Parate", user_em
     # Footer with unsubscribe link
     unsubscribe_html = ""
     if user_email:
-        unsubscribe_html = f' • <a href="mailto:grishmankp@gmail.com?subject=Unsubscribe&body=Please unsubscribe {user_email}" style="color: #94a3b8; text-decoration: underline;">Unsubscribe</a>'
+        app_url = (os.getenv("APP_URL") or "").strip().rstrip("/")
+        if app_url:
+            from urllib.parse import quote
+            unsub_url = f"{app_url}/api/unsubscribe?email={quote(user_email)}"
+        else:
+            sender = (os.getenv("MY_EMAIL") or "grishmankp@gmail.com").strip()
+            unsub_url = f"mailto:{sender}?subject=Unsubscribe&body=Please%20unsubscribe%20{user_email}"
+        unsubscribe_html = f' · <a href="{html.escape(unsub_url)}" style="color: #94a3b8; text-decoration: underline;">Unsubscribe</a>'
     
     html_parts.append(f"""
     <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; text-align: center;">
