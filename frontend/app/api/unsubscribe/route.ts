@@ -1,18 +1,18 @@
 import { NextResponse } from 'next/server';
-import { Pool } from '@neondatabase/serverless';
+import { getPool } from '@/lib/db';
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const email = searchParams.get('email');
+  const email = (searchParams.get('email') || '').trim().toLowerCase();
 
   if (!email) {
     return new NextResponse('Missing email parameter', { status: 400 });
   }
 
   try {
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-    
-    await pool.query('UPDATE users SET is_active = false WHERE email = $1', [email]);
+    const pool = getPool();
+
+    await pool.query('UPDATE users SET is_active = false WHERE LOWER(email) = $1', [email]);
 
     return new NextResponse(`
       <!DOCTYPE html>

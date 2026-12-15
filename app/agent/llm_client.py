@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
-def get_llm_client_and_model(default_model: str = "groq/compound-mini") -> Tuple[OpenAI, str]:
+def get_llm_client_and_model(default_model: str = "openai/gpt-oss-20b") -> Tuple[OpenAI, str]:
     groq_api_key = os.getenv("GROQ_API_KEY")
     openai_api_key = os.getenv("OPENAI_API_KEY")
     gemini_api_key = os.getenv("GEMINI_API_KEY")
@@ -52,11 +52,16 @@ def generate_structured_output(
     user_prompt: str,
     response_model: Type[T],
     temperature: float = 0.5,
-    default_model: str = "groq/compound-mini",
+    default_model: str = "openai/gpt-oss-20b",
     max_retries: int = 5
 ) -> T:
     client, model = get_llm_client_and_model(default_model=default_model)
     is_groq = "groq.com" in str(client.base_url)
+    groq_fallback_models = [model]
+    if is_groq:
+        for candidate in ("openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"):
+            if candidate not in groq_fallback_models:
+                groq_fallback_models.append(candidate)
     
     if not is_groq:
         try:
@@ -83,10 +88,13 @@ IMPORTANT: You MUST respond ONLY with a valid JSON object strictly matching this
 JSON Schema:
 {json_schema}"""
 
+    model_idx = 0
+    current_model = groq_fallback_models[model_idx]
+
     for attempt in range(max_retries):
         try:
             response = client.chat.completions.create(
-                model=model,
+                model=current_model,
                 messages=[
                     {"role": "system", "content": enhanced_system_prompt},
                     {"role": "user", "content": user_prompt}
@@ -110,6 +118,18 @@ JSON Schema:
             return TypeAdapter(response_model).validate_json(raw_content)
         except Exception as e:
             err_msg = str(e).lower()
+            is_model_unavailable = (
+                "model_not_found" in err_msg
+                or "does not exist" in err_msg
+                or "json_validate_failed" in err_msg
+            )
+            if is_model_unavailable and model_idx + 1 < len(groq_fallback_models):
+                model_idx += 1
+                next_model = groq_fallback_models[model_idx]
+                logger.warning(f"Model '{current_model}' unavailable ({type(e).__name__}); switching to '{next_model}'.")
+                current_model = next_model
+                continue
+
             is_retryable = (
                 "429" in err_msg
                 or "rate_limit" in err_msg

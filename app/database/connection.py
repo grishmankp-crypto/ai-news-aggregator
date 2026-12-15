@@ -44,7 +44,7 @@ else:
         pool_pre_ping=True,
         pool_recycle=60,  # Recycle connections every 60s (Neon free tier is aggressive)
         pool_timeout=30,  # Wait up to 30s for a connection from the pool
-        connect_args={"connect_timeout": 10},  # TCP connect timeout
+        connect_args={"connect_timeout": 25},  # Allow time for Neon serverless cold-start wake-up
     )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

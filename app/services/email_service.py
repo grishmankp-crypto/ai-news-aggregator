@@ -17,18 +17,27 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 
 
 def send_email(subject: str, body_text: str, body_html: str = None, recipients: list = None):
-    """Send email via Resend (primary) or Gmail SMTP (fallback)."""
-    resend_key = os.getenv("RESEND_API_KEY")
-    
-    if resend_key and recipients:
-        # Use Resend for multi-user delivery
-        _send_via_resend(subject, body_text, body_html, recipients, resend_key)
-    else:
-        # Fallback to Gmail SMTP for single-user / local dev
-        _send_via_gmail(subject, body_text, body_html, recipients)
-    
-    # Always save a local backup
+    """Send email via Resend (primary) with automatic fallback to Gmail SMTP."""
+    resend_key = (os.getenv("RESEND_API_KEY") or "").strip().strip('"').strip("'")
+    my_email = (os.getenv("MY_EMAIL") or "").strip().strip('"').strip("'")
+    app_password = (os.getenv("APP_PASSWORD") or "").replace(" ", "").strip().strip('"').strip("'")
+
+    # Always save a local backup first so content is never lost
     _save_local_backup(body_html or body_text)
+
+    if resend_key and recipients:
+        try:
+            _send_via_resend(subject, body_text, body_html, recipients, resend_key)
+            return
+        except Exception as resend_err:
+            logger.warning(f"Resend delivery failed ({resend_err}). Attempting Gmail SMTP fallback...")
+            if my_email and app_password:
+                _send_via_gmail(subject, body_text, body_html, recipients)
+                return
+            raise resend_err
+
+    # Fallback to Gmail SMTP for single-user / local dev
+    _send_via_gmail(subject, body_text, body_html, recipients)
 
 
 def _send_via_resend(subject: str, body_text: str, body_html: str, recipients: list, api_key: str):
@@ -39,7 +48,7 @@ def _send_via_resend(subject: str, body_text: str, body_html: str, recipients: l
     """
     import requests
     
-    from_email = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+    from_email = (os.getenv("RESEND_FROM_EMAIL") or "").strip().strip('"').strip("'") or "onboarding@resend.dev"
     
     # Resend batch API supports up to 100 emails per request
     BATCH_SIZE = 100
@@ -49,28 +58,27 @@ def _send_via_resend(subject: str, body_text: str, body_html: str, recipients: l
         
         if len(batch) == 1:
             # Single recipient — use the standard endpoint
-            try:
-                response = requests.post(
-                    "https://api.resend.com/emails",
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "Content-Type": "application/json"
-                    },
-                    json={
-                        "from": f"AI Radar <{from_email}>",
-                        "to": [batch[0]],
-                        "subject": subject,
-                        "html": body_html or body_text,
-                        "text": body_text
-                    },
-                    timeout=30
-                )
-                if response.status_code in (200, 201):
-                    logger.info(f"Email sent via Resend to {batch[0]}")
-                else:
-                    logger.error(f"Resend error for {batch[0]}: {response.status_code} - {response.text}")
-            except Exception as e:
-                logger.error(f"Failed to send via Resend to {batch[0]}: {e}")
+            response = requests.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "from": f"AI Radar <{from_email}>",
+                    "to": [batch[0]],
+                    "subject": subject,
+                    "html": body_html or body_text,
+                    "text": body_text
+                },
+                timeout=30
+            )
+            if response.status_code in (200, 201):
+                logger.info(f"Email sent via Resend to {batch[0]}")
+            else:
+                err_msg = f"Resend error for {batch[0]}: {response.status_code} - {response.text}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
         else:
             # Multiple recipients — use the batch endpoint for efficiency
             batch_payload = [
@@ -98,6 +106,7 @@ def _send_via_resend(subject: str, body_text: str, body_html: str, recipients: l
                 else:
                     logger.error(f"Resend batch error: {response.status_code} - {response.text}")
                     # Fallback: try sending individually
+                    failed_recipients = []
                     for recipient in batch:
                         try:
                             resp = requests.post(
@@ -119,10 +128,15 @@ def _send_via_resend(subject: str, body_text: str, body_html: str, recipients: l
                                 logger.info(f"Fallback email sent to {recipient}")
                             else:
                                 logger.error(f"Fallback failed for {recipient}: {resp.status_code}")
+                                failed_recipients.append(recipient)
                         except Exception as e:
                             logger.error(f"Fallback send failed for {recipient}: {e}")
+                            failed_recipients.append(recipient)
+                    if failed_recipients:
+                        raise RuntimeError(f"Resend batch/fallback failed for: {', '.join(failed_recipients)}")
             except Exception as e:
                 logger.error(f"Resend batch request failed: {e}")
+                raise e
 
 
 def _send_via_gmail(subject: str, body_text: str, body_html: str, recipients: list = None):
@@ -167,9 +181,18 @@ def _send_via_gmail(subject: str, body_text: str, body_html: str, recipients: li
     logger.info(f"Authenticating Gmail SMTP with user='{my_email}', password={masked_pass}")
 
     try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
-            smtp.login(my_email, app_password)
-            smtp.sendmail(my_email, recipients, msg.as_string())
+        try:
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
+                smtp.login(my_email, app_password)
+                smtp.sendmail(my_email, recipients, msg.as_string())
+        except (OSError, smtplib.SMTPServerDisconnected) as conn_err:
+            logger.warning(f"Gmail SMTP port 465 unavailable ({conn_err}); trying port 587 STARTTLS...")
+            with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as smtp:
+                smtp.ehlo()
+                smtp.starttls()
+                smtp.ehlo()
+                smtp.login(my_email, app_password)
+                smtp.sendmail(my_email, recipients, msg.as_string())
         logger.info(f"Email sent via Gmail SMTP to {recipients}")
     except smtplib.SMTPAuthenticationError as e:
         logger.error(f"Gmail SMTP Authentication Failed! user='{my_email}', password_info={masked_pass}. Check your GitHub Secret 'MY_EMAIL' and 'APP_PASSWORD'. Error: {e}")

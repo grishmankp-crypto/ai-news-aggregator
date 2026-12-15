@@ -9,7 +9,7 @@ client = OpenAI(
     api_key=os.getenv("GROQ_API_KEY")
 )
 
-models_to_test = ["openai/gpt-oss-20b", "qwen/qwen3.6-27b", "groq/compound-mini"]
+models_to_test = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
 
 for m in models_to_test:
     try:
