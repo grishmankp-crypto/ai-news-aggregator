@@ -13,9 +13,11 @@ def get_database_url() -> str:
         # Handle if the user pasted "DATABASE_URL=postgresql://..." into the secret
         if database_url.startswith("DATABASE_URL="):
             database_url = database_url.split("DATABASE_URL=", 1)[1].strip().strip("'\"")
-        # Convert legacy postgres:// to postgresql:// for SQLAlchemy compatibility
+        # Use explicit psycopg2 driver (SQLAlchemy 2.1+ defaults postgresql:// to psycopg v3)
         if database_url.startswith("postgres://"):
-            database_url = database_url.replace("postgres://", "postgresql://", 1)
+            database_url = database_url.replace("postgres://", "postgresql+psycopg2://", 1)
+        elif database_url.startswith("postgresql://"):
+            database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
         if database_url:
             return database_url
 
@@ -27,7 +29,7 @@ def get_database_url() -> str:
         host = os.getenv("POSTGRES_HOST", "localhost")
         port = os.getenv("POSTGRES_PORT", "5432")
         db = os.getenv("POSTGRES_DB", "ai_news_aggregator")
-        return f"postgresql://{user}:{password}@{host}:{port}/{db}"
+        return f"postgresql+psycopg2://{user}:{password}@{host}:{port}/{db}"
 
     # Priority 3: Local SQLite (zero-config default)
     db_path = os.getenv("SQLITE_PATH", "ai_news_aggregator.db").strip().strip("'\"")
